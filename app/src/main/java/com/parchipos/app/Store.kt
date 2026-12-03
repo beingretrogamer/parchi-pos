@@ -499,6 +499,10 @@ internal object Bills {
         // Which of the outlet's restaurants on the platform took it (two Swiggy listings, one kitchen).
         o.putOrRemove("listing", s.listing)
         o.putOrRemove("listingName", s.listingName)
+        o.putOrRemove("remark", s.remark.ifBlank { null })
+        // A split bill's parts in paise ({"CASH": 10000, "UPI": 7900}); gone for any other payment.
+        if (s.payment == SPLIT && s.split.isNotEmpty()) o.put("split", JSONObject().apply { s.split.forEach { (m, r) -> put(m, Protocol.paise(r)) } })
+        else o.remove("split")
         o.put("customer", s.customer)
         o.putOrRemove("customerId", s.customerId)
         o.putOrRemove("invoiceNo", s.invoiceNo)
@@ -518,6 +522,9 @@ internal object Bills {
                     if (l.variant != null) put("variant", l.variant)
                     if (l.custom) put("custom", true)
                     if (l.taxRate != null) put("taxRate", l.taxRate)
+                    // A freebie: the offer, and what it was worth (paise).
+                    if (l.foc != null) put("foc", l.foc)
+                    if (l.mrp != null) put("mrp", Protocol.paise(l.mrp))
                 })
             }
         })
@@ -561,6 +568,8 @@ internal object Bills {
                 variant = l.optStringOrNull("variant"),
                 custom = l.optBoolean("custom", false),
                 taxRate = if (l.has("taxRate") && !l.isNull("taxRate")) l.getDouble("taxRate") else null,
+                foc = l.optStringOrNull("foc"),
+                mrp = if (l.has("mrp") && !l.isNull("mrp")) Protocol.rupees(l.optLong("mrp")) else null,
             )
         }
         return Sale(
@@ -597,6 +606,8 @@ internal object Bills {
             packing = Protocol.rupees(o.optLong("packing", 0)),
             listing = o.optStringOrNull("listing"),
             listingName = o.optStringOrNull("listingName"),
+            remark = o.optString("remark", ""),
+            split = o.optJSONObject("split")?.let { sp -> sp.keys().asSequence().filter { it == "CASH" || it == "UPI" }.associateWith { Protocol.rupees(sp.optLong(it)) } } ?: emptyMap(),
         )
     }
 }

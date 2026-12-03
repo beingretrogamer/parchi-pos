@@ -24,6 +24,13 @@ data class SaleLine(
     val custom: Boolean = false,
     /** GST percent in force when it was rung up; later rate changes never rewrite old bills. */
     val taxRate: Double? = null,
+    /**
+     * Given free of charge (price 0): the offer or reason, "Free Mini waffle on ₹399+".
+     * Null for a line the customer pays for.
+     */
+    val foc: String? = null,
+    /** A free line's usual price each, rupees: what the freebie was worth. */
+    val mrp: Double? = null,
 ) {
     val amount: Double get() = price * qty
 }
@@ -48,6 +55,8 @@ data class ApprovalNote(val action: String, val userId: String, val name: String
 const val CREDIT = "CREDIT"
 /** Paid to Swiggy or Zomato, which pays the shop later (plan §17). */
 const val ONLINE = "ONLINE"
+/** Paid partly in cash and partly by UPI: the parts are in [Sale.split]. */
+const val SPLIT = "SPLIT"
 
 data class Sale(
     val id: String,
@@ -108,6 +117,8 @@ data class Sale(
      * takeaway and delivery. Null on bills from before it was recorded; see [type].
      */
     val orderType: String? = null,
+    /** Special instructions for the whole order ("less spicy, no onion"), printed as Remarks at the foot of both slips. */
+    val remark: String = "",
     /**
      * Packing charge on a Swiggy / Zomato order, rupees. The platform collects
      * it from the customer and pays it on with the order; it is not in [total]
@@ -121,7 +132,18 @@ data class Sale(
      */
     val listing: String? = null,
     val listingName: String? = null,
+    /**
+     * A [SPLIT] bill's parts, rupees: "CASH" and "UPI", adding up to [total].
+     * Empty for every other payment.
+     */
+    val split: Map<String, Double> = emptyMap(),
 ) {
+    /** What came into the drawer in cash for this bill: all of a cash bill, a split bill's cash part. */
+    val paidCash: Double get() = when (payment) { "CASH" -> total; SPLIT -> split["CASH"] ?: 0.0; else -> 0.0 }
+    /** What came in by UPI: all of a UPI bill, a split bill's UPI part. */
+    val paidUpi: Double get() = when (payment) { "UPI" -> total; SPLIT -> split["UPI"] ?: 0.0; else -> 0.0 }
+    /** "Cash ₹100 + UPI ₹79", for a split bill's slip and rows. */
+    fun splitText(rs: (Double) -> String): String = "Cash ${rs(split["CASH"] ?: 0.0)} + UPI ${rs(split["UPI"] ?: 0.0)}"
     /** [orderType], or what an older bill must have been: a table bill was eaten in, a platform's order delivered. */
     val type: String? get() = orderType ?: OrderType.implied(this)
     /** Paid to a platform, not at the counter: in the day's sales, in no drawer. */
@@ -193,8 +215,9 @@ object Sales {
      * For a bill rung up as Cash that was paid by UPI, or the other way round,
      * or put on the customer's account (connected, that account is a customer record).
      */
-    fun setPayment(c: Context, uid: String, payment: String, approval: Manager.Approval? = null) = edit(c, uid, "payment", approval) {
-        it.copy(payment = payment, customerId = if (payment == CREDIT) it.customerId ?: Customers.ensure(c, it.customer) else it.customerId,
+    fun setPayment(c: Context, uid: String, payment: String, approval: Manager.Approval? = null, split: Map<String, Double> = emptyMap()) = edit(c, uid, "payment", approval) {
+        it.copy(payment = payment, split = if (payment == SPLIT) split else emptyMap(),
+            customerId = if (payment == CREDIT) it.customerId ?: Customers.ensure(c, it.customer) else it.customerId,
             // Moved off a platform, it is the counter's again.
             channel = if (payment == ONLINE) it.channel else null, channelOrderId = if (payment == ONLINE) it.channelOrderId else null)
     }
@@ -203,9 +226,31 @@ object Sales {
      * A printed table bill is paid: how (credit goes on [customer]'s dues), and when. The first
      * payment of a bill is part of the sale, so it needs no PIN; changing it later is [setPayment].
      */
-    fun settle(c: Context, uid: String, payment: String, customer: String = "") = edit(c, uid, "payment", null) {
+    fun settle(c: Context, uid: String, payment: String, customer: String = "", split: Map<String, Double> = emptyMap()) = edit(c, uid, "payment", null) {
         val name = customer.trim().ifBlank { it.customer }
-        it.copy(payment = payment, customer = name, customerId = if (payment == CREDIT) Customers.ensure(c, name) else null, settledAt = Cloud.now(c))
+        it.copy(payment = payment, split = if (payment == SPLIT) split else emptyMap(), customer = name, customerId = if (payment == CREDIT) Customers.ensure(c, name) else null, settledAt = Cloud.now(c))
+    }
+
+    /**
+     * A platform order put on the wrong platform or restaurant (Swiggy for
+     * Zomato, say). Its lines take the right platform's prices from the menu
+     * (a line the menu doesn't price there keeps its own), so its total and
+     * expected payout follow. Both the payment group (the platform) and the
+     * content (the listing and lines) are stamped.
+     */
+    fun setChannel(c: Context, uid: String, channel: String, listing: Payouts.Listing?, approval: Manager.Approval? = null) {
+        val menu = Menu.all(c).associateBy { it.id }
+        val key = channel + (listing?.let { ":" + it.id } ?: "")
+        edit(c, uid, "payment", approval) { s ->
+            val lines = s.lines.map { l ->
+                val item = l.itemId?.let(menu::get) ?: return@map l
+                val price = if (l.variant != null) item.sizesOn(key).find { it.label == l.variant }?.priceOn(key) else item.priceOn(key)
+                if (price == null) l else l.copy(price = price)
+            }
+            s.copy(channel = channel, payment = ONLINE, listing = listing?.id, listingName = listing?.name, lines = lines)
+        }
+        // The listing and the lines are content: stamp it too, so the change wins a merge there as well.
+        edit(c, uid, "content", null) { it }
     }
 
     /** Dine-in rung up as takeaway, or the other way round: the packing in the BOM follows. */
@@ -317,7 +362,7 @@ object Sales {
     fun toCsv(sales: List<Sale>): String {
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val time = SimpleDateFormat("HH:mm", Locale.US)
-        val sb = StringBuilder("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total,order_type\n")
+        val sb = StringBuilder("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total,order_type,channel,channel_order_id,listing_name,packing,paid_cash,paid_upi,foc,foc_worth\n")
         for (s in sales) {
             val d = Date(s.time)
             for (l in s.lines) {
@@ -326,14 +371,30 @@ object Sales {
                     if (s.voided) "VOID" else "OK", s.voidReason,
                     l.name, l.note, l.qty.toString(), money(l.price), money(l.amount),
                     money(s.discount), s.discountReason, money(s.total), s.type ?: "",
+                    // Swiggy / Zomato orders: which platform and restaurant, its order number, the packing it paid on.
+                    // Blank on counter bills, so a reader can tell platform orders by a channel being there.
+                    channelName(s.channel), s.channelOrderId ?: "", s.listingName ?: "", if (s.packing > 0) money(s.packing) else "",
+                    // What came in by cash and by UPI: all of a Cash or UPI bill, each part of a split one.
+                    // A voided bill brought nothing in.
+                    if (!s.voided && s.paidCash > 0) money(s.paidCash) else "", if (!s.voided && s.paidUpi > 0) money(s.paidUpi) else "",
+                    // Given free: the offer or reason, and what it would have cost.
+                    l.foc ?: "", if (l.foc != null) money((l.mrp ?: 0.0) * l.qty) else "",
                 ).joinToString(",") { csvCell(it) }).append('\n')
             }
         }
         return sb.toString()
     }
 
+    /** "Swiggy", "Zomato", "Other online"; blank for the counter. Plain English, as a spreadsheet shows it. */
+    fun channelName(ch: String?): String = when (ch) {
+        null, "" -> ""
+        Channels.SWIGGY -> "Swiggy"
+        Channels.ZOMATO -> "Zomato"
+        else -> "Other online"
+    }
+
     fun money(n: Double): String = String.format(Locale.US, "%.2f", n)
 
-    private fun csvCell(s: String): String =
+    internal fun csvCell(s: String): String =
         if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
 }

@@ -102,6 +102,12 @@ and has nothing listening on a port.
   press **Print**, which prints the bill and the parchi.
 - **Credit (udhaar)** puts the bill on the customer's account and needs their
   name. The name box suggests customers who already have an account.
+- **Split** is for a bill paid partly in cash and partly by UPI. On **Print**
+  or **Save**, type the cash received; the rest is UPI. The bill prints
+  *Paid: Cash Rs.100 + UPI Rs.79*. Each part counts with its own payment
+  everywhere: the Cash and UPI tiles, cash in hand, the shared summary, and
+  the CSV (`paid_cash`, `paid_upi`). A table bill can be settled the same way
+  (**Split: part Cash, part UPI**).
 - **Save** next to it records the sale without printing either slip. It gets a
   token like any other sale, and you can print it later from **Sales**.
 - **Missed a bill on an earlier day?** In **Sales**, go back to that day and
@@ -111,8 +117,9 @@ and has nothing listening on a port.
 - **Bill on the wrong day?** In **Sales**, tap it and pick **Change date**. It
   moves to that day with the next token there.
 - **Wrong payment mode?** Tap the bill in **Sales** and pick **Change
-  payment**, then Cash, UPI or Credit. The day's split and the customer's
-  balance follow.
+  payment**, then Cash, UPI, Split or Credit. Split asks for the new cash
+  part, so a split bill's amounts can be corrected too. The day's figures
+  and the customer's balance follow.
 - The sale is saved **before** anything prints, and the cart clears straight
   away for the next customer. If a printer is off or out of range, the app
   says which slip didn't print and offers **Retry** for just that slip. The
@@ -298,6 +305,14 @@ Food or stock thrown away: spoiled, burnt, dropped or sent back.
   expenses, entries are never edited, and the same till rules decide who may
   record (*Record an expense*) and void (*Void an expense*).
 - The **shared summary** lists the day's wastage.
+- **Export wastage (CSV)** saves the whole register as `wastage-<date>.csv`, one
+  row per entry, with these columns:
+  - date, time, name, material (yes/no), qty, unit, reason, note
+  - status (OK / VOID), void reason
+  - item id, variant, phone, id
+
+  It has no `bill_id` column, so a dashboard can tell it from a sales export,
+  and the `id` lets it drop repeats when several exports are loaded.
 - Each entry syncs as a `wastage` record (item, itemId, variant, material,
   qty, unit, reason, note), voided like an expense. A device that isn't
   connected keeps its own and uploads them when it connects.
@@ -323,9 +338,18 @@ Food or stock thrown away: spoiled, burnt, dropped or sent back.
 - **Share summary** sends a plain-text summary to WhatsApp or similar.
 - **Export day** and **Export all sales** save a CSV through the system's
   Save dialog, so you can put it in Downloads or Drive. The CSV has one row
-  per item line: date, time, token, bill id, customer, payment, status, void
-  reason, item, qty, rate, amount, bill discount, discount reason and bill
-  total.
+  per item line, with these columns:
+  - date, time, token, bill id, customer, payment, status, void reason
+  - item, qty, rate, amount
+  - bill discount, discount reason, bill total
+  - `order_type`
+  - for Swiggy / Zomato orders:
+    - `channel` (Swiggy, Zomato)
+    - `channel_order_id` (the platform's order number)
+    - `listing_name` (which of the outlet's restaurants on it)
+    - `packing` (the packing charge the platform pays on)
+
+  These last four are blank on counter bills.
 
 ## Parchi Cloud
 

@@ -94,6 +94,11 @@ class PayoutsActivity : Activity() {
         // Terms.
         card(getString(R.string.section_payout_terms_of, label(account))).apply {
             addView(text(termsLine(terms), 14f, R.color.ink_soft))
+            // Grow Maxx (ads): one tap on or off; every week's expected payout follows.
+            if (terms.adsPct > 0) addView(button(getString(if (terms.adsOn) R.string.ads_switch_on else R.string.ads_switch_off, pct(terms.adsPct))) {
+                Payouts.setTerms(this@PayoutsActivity, account, terms.copy(adsOn = !terms.adsOn))
+                render()
+            })
             addView(button(getString(R.string.btn_edit_terms)) { editTerms() })
         }
 
@@ -140,6 +145,9 @@ class PayoutsActivity : Activity() {
         if (t.feePct > 0 || t.feePerOrder > 0) getString(R.string.terms_fees, pct(t.feePct), MainActivity.rs(t.feePerOrder)) else null,
         if (t.tdsPct > 0) getString(R.string.terms_tds, pct(t.tdsPct)) else null,
         if (t.platformGstPct > 0) getString(R.string.terms_food_gst, pct(t.platformGstPct)) else null,
+        if (t.feesOnGstPct > 0) getString(R.string.terms_fees_on_gst, pct(t.feesOnGstPct)) else null,
+        if (t.adsPct > 0) getString(if (t.adsOn) R.string.terms_ads_on else R.string.terms_ads_off, pct(t.adsPct),
+            if (t.adsFrom.length == 8) "${t.adsFrom.takeLast(2)}/${t.adsFrom.substring(4, 6)}/${t.adsFrom.take(4)}" else "-") else null,
         getString(R.string.terms_discount_share, pct(t.restaurantDiscountSharePct)),
         getString(R.string.terms_cycle, dayName(t.weekStart), t.payoutAfterDays),
     ).joinToString("\n")
@@ -182,7 +190,13 @@ class PayoutsActivity : Activity() {
             append(getString(R.string.payout_line_gst, MainActivity.rs(e.gst))).append('\n')
             if (e.tds > 0) append(getString(R.string.payout_line_tds, MainActivity.rs(e.tds))).append('\n')
             if (e.foodGst > 0) append(getString(R.string.payout_line_food_gst, MainActivity.rs(e.foodGst))).append('\n')
+            if (e.ads > 0) append(getString(R.string.payout_line_ads, MainActivity.rs(e.ads))).append('\n')
             append('\n').append(getString(R.string.payout_line_expected, MainActivity.rs(e.payout)))
+            // The same week with and without the ads, to see what Grow Maxx costs.
+            if (w.terms.adsPct > 0) {
+                val other = Payouts.forOrders(w.orders, w.terms, ads = e.ads <= 0)
+                append('\n').append(getString(if (e.ads > 0) R.string.payout_without_ads else R.string.payout_with_ads, MainActivity.rs(other.payout)))
+            }
             append('\n').append(getString(R.string.payout_due_on, short(w.due)))
             w.received?.let { r ->
                 if (r.adjustment != 0.0) append("\n\n").append(getString(R.string.payout_line_adjustment, signed(r.adjustment)))
@@ -298,7 +312,19 @@ class PayoutsActivity : Activity() {
         val feeFixed = num(R.string.terms_label_fee_fixed, t.feePerOrder)
         val tds = num(R.string.terms_label_tds, t.tdsPct)
         val foodGst = num(R.string.terms_label_food_gst, t.platformGstPct)
+        // Zomato: GST added on top for the customer, and commission, fees and ads charged on that value.
+        val feesOnGst = num(R.string.terms_label_fees_on_gst, t.feesOnGstPct)
         val share = num(R.string.terms_label_discount_share, t.restaurantDiscountSharePct)
+        // Ads (Grow Maxx): a % of the same value, GST on fees on top, from a start day; switched on the main screen.
+        val ads = num(R.string.terms_label_ads, t.adsPct)
+        val adsOn = CheckBox(this).apply { text = getString(R.string.terms_label_ads_on); isChecked = t.adsOn; setTextColor(getColor(R.color.ink)) }
+        box.addView(adsOn)
+        box.addView(TextView(this, null, 0, R.style.FieldLabel).apply { text = getString(R.string.terms_label_ads_from) })
+        val adsFrom = field("2026-11-24", number = false).apply {
+            inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE
+            if (t.adsFrom.length == 8) setText("${t.adsFrom.take(4)}-${t.adsFrom.substring(4, 6)}-${t.adsFrom.takeLast(2)}")
+            box.addView(this)
+        }
         box.addView(TextView(this, null, 0, R.style.FieldLabel).apply { text = getString(R.string.terms_label_week_start) })
         val days = listOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)
         var weekStart = t.weekStart
@@ -321,13 +347,18 @@ class PayoutsActivity : Activity() {
             fun read(e: EditText, max: Double): Double? = e.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull()?.takeIf { it in 0.0..max }
                 .also { if (it == null) e.error = getString(R.string.err_terms_value) }
             val values = listOf(read(commission, 100.0), read(gst, 100.0), read(feePct, 100.0), read(feeFixed, 100000.0),
-                read(tds, 100.0), read(share, 100.0), read(after, 60.0), read(foodGst, 100.0))
+                read(tds, 100.0), read(share, 100.0), read(after, 60.0), read(foodGst, 100.0), read(feesOnGst, 100.0), read(ads, 100.0))
             if (values.any { it == null }) return@setOnClickListener
             val v = values.map { it!! }
+            // A start day as YYYY-MM-DD (or blank: from the start).
+            val from = adsFrom.text.toString().trim().filter { it.isDigit() }
+            if (from.isNotEmpty() && (from.length != 8 || from.substring(4, 6).toInt() !in 1..12 || from.takeLast(2).toInt() !in 1..31)) {
+                adsFrom.error = getString(R.string.err_ads_from); return@setOnClickListener
+            }
             Payouts.setTerms(this, account, Payouts.Terms(
                 commissionPct = v[0], commissionOnPacking = onPacking.isChecked, gstOnFeesPct = v[1], feePct = v[2], feePerOrder = v[3],
                 tdsPct = v[4], restaurantDiscountSharePct = v[5], weekStart = weekStart, payoutAfterDays = v[6].toInt(),
-                platformGstPct = v[7],
+                platformGstPct = v[7], feesOnGstPct = v[8], adsPct = v[9], adsOn = adsOn.isChecked, adsFrom = from,
             ))
             d.dismiss()
             render()

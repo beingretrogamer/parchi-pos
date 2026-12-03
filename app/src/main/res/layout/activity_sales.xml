@@ -210,6 +210,15 @@
                 android:layout_weight="0"
                 android:layout_marginTop="10dp"
                 android:text="@string/btn_add_wastage" />
+
+            <!-- The whole register as a CSV, for the costing dashboard. -->
+            <Button
+                android:id="@+id/btnExportWastage"
+                style="@style/PayButton"
+                android:layout_width="match_parent"
+                android:layout_weight="0"
+                android:layout_marginTop="8dp"
+                android:text="@string/btn_export_wastage" />
         </LinearLayout>
 
         <!-- Items sold: name, how many, and what they came to (SalesActivity.renderItems). -->

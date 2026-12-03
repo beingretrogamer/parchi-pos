@@ -31,6 +31,7 @@ class MenuActivity : ParchiActivity() {
         findViewById<Button>(R.id.btnPaste).setOnClickListener { asManager { paste() } }
         findViewById<Button>(R.id.btnPlatformPrices).setOnClickListener { asManager { editor.pickPlatform() } }
         findViewById<Button>(R.id.btnReset).setOnClickListener { confirmReset() }
+        findViewById<Button>(R.id.btnOffers).setOnClickListener { asManager { OffersEditor(this).list() } }
     }
 
     override fun onResume() {

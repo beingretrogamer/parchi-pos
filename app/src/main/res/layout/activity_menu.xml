@@ -53,6 +53,17 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
+        <!-- Freebie offers: a free item on bills above an amount, changed as the offers change. -->
+        <Button
+            android:id="@+id/btnOffers"
+            style="@style/PayButton"
+            android:layout_width="match_parent"
+            android:layout_weight="0"
+            android:layout_marginTop="8dp"
+            android:text="@string/offers_button"
+            android:textColor="@color/accent"
+            android:textStyle="bold" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

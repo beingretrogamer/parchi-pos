@@ -170,9 +170,9 @@ class PayoutsTest {
         assertEquals(-1.0, again.difference!!, 0.001)
         assertEquals("UTR123", again.received!!.ref)
         val csv = Payouts.csv(again).lines()
-        assertEquals("date,platform_order_no,token,status,food,packing,discount_restaurant,commission,fees,gst_on_fees,tds,food_gst_9_5,expected_payout", csv[0])
-        assertEquals("ADJUSTMENTS,,,,,,,,,,,,-113.40", csv.first { it.startsWith("ADJUSTMENTS") })
-        assertEquals("DIFFERENCE,,,,,,,,,,,,-1.00", csv.first { it.startsWith("DIFFERENCE") })
+        assertEquals("date,platform_order_no,token,status,food,packing,discount_restaurant,commission,fees,gst_on_fees,tds,food_gst_9_5,ads,expected_payout", csv[0])
+        assertEquals("ADJUSTMENTS,,,,,,,,,,,,,-113.40", csv.first { it.startsWith("ADJUSTMENTS") })
+        assertEquals("DIFFERENCE,,,,,,,,,,,,,-1.00", csv.first { it.startsWith("DIFFERENCE") })
     }
 
     @Test fun platformPricesFromTheMenu() {

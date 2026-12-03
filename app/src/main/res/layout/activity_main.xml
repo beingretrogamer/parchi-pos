@@ -363,6 +363,23 @@
                 android:textSize="@dimen/type_body"
                 android:textStyle="bold" />
 
+            <!-- Special instructions for the whole order: Remarks at the foot of the KOT and the bill. -->
+            <TextView
+                android:id="@+id/btnRemark"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:maxWidth="140dp"
+                android:background="@drawable/row_bg_plain"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:singleLine="true"
+                android:text="@string/btn_remark"
+                android:textColor="@color/accent"
+                android:textSize="@dimen/type_body"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/btnDiscount"
                 android:layout_width="wrap_content"
@@ -501,6 +518,13 @@
                 style="@style/PayButton"
                 android:layout_marginStart="8dp"
                 android:text="@string/pay_credit" />
+
+            <!-- Part cash, part UPI: the amounts are asked for on Print / Save. -->
+            <Button
+                android:id="@+id/paySplit"
+                style="@style/PayButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/pay_split" />
         </LinearLayout>
 
         <LinearLayout

@@ -146,6 +146,7 @@ object Sync {
             discountReason = o.optString("discountReason", ""),
             voidReason = o.optString("voidReason", ""),
             orderType = o.optString("orderType", "").takeIf { it in OrderType.ALL },
+            split = o.optJSONObject("split")?.let { sp -> listOf("CASH", "UPI").filter { sp.has(it) }.associateWith { sp.optDouble(it, 0.0) } } ?: emptyMap(),
         )
     }
 
@@ -205,6 +206,8 @@ object Sync {
         .put("discount", s.discount)
         .put("discountReason", s.discountReason)
         .put("total", s.total)
+        // A SPLIT bill's parts in rupees: {"CASH": 100.0, "UPI": 79.0}; absent otherwise.
+        .apply { if (s.payment == SPLIT) put("split", JSONObject().apply { s.split.forEach { (m, r) -> put(m, r) } }) }
         // DINE_IN / TAKEAWAY / DELIVERY, for the BOM's packing materials.
         .put("orderType", s.type ?: JSONObject.NULL)
         .put("lines", JSONArray().apply {

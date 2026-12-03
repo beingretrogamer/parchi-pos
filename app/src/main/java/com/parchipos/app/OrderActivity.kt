@@ -481,11 +481,20 @@ class OrderActivity : ParchiActivity() {
 object TableUi {
     /** Settles a printed table bill: Cash, UPI, or on a customer's dues. */
     fun settle(a: Activity, sale: Sale, name: String, done: () -> Unit) {
-        val modes = listOf("CASH" to R.string.pay_cash, "UPI" to R.string.pay_upi, CREDIT to R.string.pay_credit)
+        val modes = listOf("CASH" to R.string.pay_cash, "UPI" to R.string.pay_upi, SPLIT to R.string.pay_split_long, CREDIT to R.string.pay_credit)
         AlertDialog.Builder(a)
             .setTitle(a.getString(R.string.settle_title, name, MainActivity.rs(sale.total)))
             .setItems(modes.map { a.getString(it.second) }.toTypedArray()) { _, i ->
                 val mode = modes[i].first
+                if (mode == SPLIT) {
+                    SplitPay.ask(a, sale.total) { parts ->
+                        Sales.settle(a, sale.uid, SPLIT, split = parts)
+                        Toast.makeText(a, a.getString(R.string.table_settled, name, sale.copy(payment = SPLIT, split = parts).splitText(MainActivity::rs)), Toast.LENGTH_SHORT).show()
+                        Sync.kick(a)
+                        done()
+                    }
+                    return@setItems
+                }
                 if (mode != CREDIT) {
                     Sales.settle(a, sale.uid, mode)
                     Toast.makeText(a, a.getString(R.string.table_settled, name, a.getString(modes[i].second)), Toast.LENGTH_SHORT).show()

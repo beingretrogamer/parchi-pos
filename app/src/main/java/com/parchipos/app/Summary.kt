@@ -51,8 +51,14 @@ object Summary {
         return buildString {
             append("$shopName — ${SimpleDateFormat("EEE, d MMM yyyy", Locale.ENGLISH).format(Date(dayMillis))}\n")
             append("Total: ${rs(live.sumOf { it.total })} (${bills(live.size)})\n")
-            append("Cash: ${rs(live.filter { it.payment == "CASH" }.sumOf { it.total })}\n")
-            append("UPI: ${rs(live.filter { it.payment == "UPI" }.sumOf { it.total })}\n")
+            // A split bill's parts are in these two lines: its cash with the cash, its UPI with the UPI.
+            append("Cash: ${rs(live.sumOf { it.paidCash })}\n")
+            append("UPI: ${rs(live.sumOf { it.paidUpi })}\n")
+            val split = live.filter { it.payment == SPLIT }
+            if (split.isNotEmpty()) append("Split (in Cash and UPI above): ${bills(split.size)}, ${rs(split.sumOf { it.total })}\n")
+            // Freebies: ₹0 on the bills, what they would have cost here.
+            val free = live.flatMap { it.lines }.filter { it.foc != null }
+            if (free.isNotEmpty()) append("Freebies (FOC): ${free.sumOf { it.qty }}, worth ${rs(free.sumOf { (it.mrp ?: 0.0) * it.qty })}\n")
             val types = byType(live)
             if (types.isNotEmpty()) append(types.joinToString(" · ") { (t, n, amt) -> "${typeName(t)} ${rs(amt)} ($n)" } + "\n")
             // Table bills printed and not paid yet: in the total, in no payment.
@@ -78,7 +84,7 @@ object Summary {
             if (spent.count > 0) {
                 append("Expenses: ${rs(spent.all)}" + (if (spent.cash != spent.all) " (cash ${rs(spent.cash)})" else "") + "\n")
             }
-            val cashIn = live.filter { it.payment == "CASH" }.sumOf { it.total } + collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
+            val cashIn = live.sumOf { it.paidCash } +collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
             append("Cash in hand: ${rs(cashIn)}\n")
             if (spent.count > 0) append("Sales after expenses: ${rs(live.sumOf { it.total } - spent.all)}\n")
             if (live.isNotEmpty()) {

@@ -336,6 +336,34 @@
                 android:padding="8dp"
                 android:scaleType="fitCenter" />
 
+            <!-- The owner's own logo picture, or back to the built-in one. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnLogoChange"
+                    style="@style/PayButton"
+                    android:text="@string/btn_logo_change" />
+
+                <Button
+                    android:id="@+id/btnLogoDefault"
+                    style="@style/PayButton"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/btn_logo_default"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/logo_hint"
+                android:textColor="@color/ink_faint"
+                android:textSize="@dimen/type_label" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

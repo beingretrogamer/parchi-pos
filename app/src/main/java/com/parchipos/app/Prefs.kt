@@ -79,8 +79,10 @@ object Prefs {
         val printParchi: Boolean,
         /** The printer's smaller Font B: same slip, about a third less paper. */
         val small: Boolean,
-        /** The drawn Scoops & Sips wordmark in place of the shop name as text. */
+        /** A logo at the top of the bill: the owner's picture ([logoPath]) or the drawn wordmark. */
         val brand: Boolean,
+        /** The owner's logo picture on this phone ([Logo]); "" for the built-in wordmark. */
+        val logoPath: String = "",
     )
 
     /**
@@ -117,6 +119,7 @@ object Prefs {
             p.getBoolean("printParchi", true),
             p.getBoolean("smallPrint", true),
             p.getBoolean("printBrand", true),
+            Logo.path(c),
         )
     }
 

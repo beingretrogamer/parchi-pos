@@ -43,7 +43,7 @@ object Tables {
         fun toSaleLine(qty: Int = this.qty) = SaleLine(name, price, qty, note, itemId = itemId, variant = variant, custom = custom, taxRate = taxRate)
     }
 
-    data class Round(val id: String, val orderId: String, val deviceId: String?, val origin: String, val time: Long, val lines: List<Line>, val synced: Boolean)
+    data class Round(val id: String, val orderId: String, val deviceId: String?, val origin: String, val time: Long, val lines: List<Line>, val synced: Boolean, val remark: String = "")
 
     data class Order(
         val id: String,
@@ -126,7 +126,7 @@ object Tables {
         if (orderId !in orderIds) return@mapNotNull null
         val arr = d.optJSONArray("lines") ?: JSONArray()
         Round(r.id, orderId, d.optStringOrNull("deviceId"), d.optString("origin", ""), d.optLong("time"),
-            (0 until arr.length()).map { lineFrom(arr.getJSONObject(it)) }, synced = r.seq > 0 && !r.dirty)
+            (0 until arr.length()).map { lineFrom(arr.getJSONObject(it)) }, synced = r.seq > 0 && !r.dirty, remark = d.optString("remark", ""))
     }.sortedWith(compareBy<Round> { it.time }.thenBy { it.id })
 
     private fun lineFrom(l: JSONObject) = Line(
@@ -222,15 +222,16 @@ object Tables {
     }
 
     /** Sends [lines] to the kitchen as one round of [orderId]. */
-    fun send(c: Context, orderId: String, lines: List<Line>, approvals: List<Manager.Approval> = emptyList()): Round {
+    fun send(c: Context, orderId: String, lines: List<Line>, approvals: List<Manager.Approval> = emptyList(), remark: String = ""): Round {
         val me = Cloud.me(c) ?: error("not connected")
         val now = Cloud.now(c)
         val id = newId("rnd_")
         val data = JSONObject().put("orderId", orderId).put("deviceId", me.deviceId).put("origin", me.name)
             .put("time", now).put("day", day(now)).put("lines", JSONArray().apply { lines.forEach { put(lineJson(it)) } })
+        if (remark.isNotBlank()) data.put("remark", remark)
         if (approvals.isNotEmpty()) data.put("approvals", JSONArray().apply { approvals.forEach { put(it.toJson(id)) } })
         Store.saveRecord(c, Store.Rec("round", id, data, outletId = me.outletId, updatedAt = now, dirty = true))
-        return Round(id, orderId, me.deviceId, me.name, now, lines, synced = false)
+        return Round(id, orderId, me.deviceId, me.name, now, lines, synced = false, remark = remark)
     }
 
     private fun lineJson(l: Line) = JSONObject().apply {
@@ -299,6 +300,8 @@ object Tables {
             orderId = root.id, table = tableName, roundIds = roundIds,
             covers = party.sumOf { it.covers ?: 0 }.takeIf { it > 0 }, serviceChargePct = serviceChargePct,
             orderType = OrderType.DINE_IN,
+            // Each round's special instructions, so the bill's Remarks match what the kitchen was told.
+            remark = rounds(c, party.map { it.id }.toSet()).filter { it.id in roundIds }.map { it.remark }.filter { it.isNotBlank() }.distinct().joinToString("; "),
         )
         Sales.record(c, sale)
         for (o in party) edit(c, o, setOf("status")) { d ->

@@ -101,7 +101,11 @@ class SettingsActivity : ParchiActivity() {
 
         fillPrinters()
         // The exact bitmap the bill prints, so there is no surprise at the printer.
-        findViewById<ImageView>(R.id.brandPreview).setImageBitmap(Wordmark.bitmap(576))
+        renderLogo()
+        findViewById<Button>(R.id.btnLogoChange).setOnClickListener {
+            asOwner { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), REQ_LOGO) }
+        }
+        findViewById<Button>(R.id.btnLogoDefault).setOnClickListener { asOwner { Logo.clear(this); renderLogo() } }
         fillShop()
 
         billKind.setOnCheckedChangeListener { _, id ->
@@ -133,7 +137,7 @@ class SettingsActivity : ParchiActivity() {
                 setPadding(0, dp(10), 0, dp(4))
             })
             val group = android.widget.RadioGroup(this@SettingsActivity).apply { orientation = android.widget.RadioGroup.HORIZONTAL }
-            listOf(OrderType.TAKEAWAY, OrderType.DINE_IN).forEach { t ->
+            listOf(OrderType.DINE_IN, OrderType.TAKEAWAY).forEach { t ->
                 group.addView(android.widget.RadioButton(this@SettingsActivity).apply {
                     id = View.generateViewId()
                     text = OrderType.label(this@SettingsActivity, t)
@@ -458,6 +462,10 @@ class SettingsActivity : ParchiActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_BT_ON && resultCode == RESULT_OK) pickBluetooth(pickingForKitchen)
+        if (requestCode == REQ_LOGO && resultCode == RESULT_OK) data?.data?.let { uri ->
+            toast(getString(if (Logo.set(this, uri)) R.string.logo_saved else R.string.logo_failed))
+            renderLogo()
+        }
     }
 
     private fun readBill(): PrinterTarget = if (billKind.checkedRadioButtonId == R.id.billBt) billBt.copy(
@@ -510,7 +518,21 @@ class SettingsActivity : ParchiActivity() {
         printParchi = printParchi.isChecked,
         small = smallPrint.isChecked,
         brand = printBrand.isChecked,
+        logoPath = Logo.path(this),
     )
+
+    /** The exact bitmap the bill prints, so there is no surprise at the printer. */
+    private fun renderLogo() {
+        findViewById<ImageView>(R.id.brandPreview).setImageBitmap(Logo.bitmap(Logo.path(this), 576))
+        findViewById<Button>(R.id.btnLogoDefault).visibility = if (Logo.path(this).isBlank()) View.GONE else View.VISIBLE
+    }
+
+    /** The logo is the owner's to change: their PIN when the outlet has staff PINs (a manager's if no owner has one). */
+    private fun asOwner(go: () -> Unit) {
+        val staff = CloudSetup.staff(this)
+        if (!Cloud.connected(this) || staff.isEmpty()) { go(); return }
+        Manager.unlock(this, if (staff.any { it.role == "owner" }) Manager.OWNERS else Manager.MANAGERS) { go() }
+    }
 
     /** Why a printer setting can't be saved as it is, or null. */
     private fun problem(t: PrinterTarget): String? = when {
@@ -672,6 +694,7 @@ class SettingsActivity : ParchiActivity() {
     companion object {
         private const val REQ_BT_PERMISSION = 31
         private const val REQ_BT_ON = 32
+        private const val REQ_LOGO = 33
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

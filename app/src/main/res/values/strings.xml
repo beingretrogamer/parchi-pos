@@ -120,7 +120,7 @@
     <string name="paper_80">80 mm</string>
     <string name="paper_58">58 mm</string>
     <string name="label_print_parchi">Print a kitchen parchi with every bill</string>
-    <string name="label_print_brand">Print the Scoops &amp; Sips logo on the bill</string>
+    <string name="label_print_brand">Print the logo on the bill</string>
     <string name="label_small_print">Small print (shorter slips, less paper)</string>
     <string name="btn_test_bill">Test bill printer</string>
     <string name="btn_test_kitchen">Test kitchen printer</string>
@@ -172,6 +172,15 @@
     <!-- Credit (udhaar), discount, void reason, save custom item -->
     <string name="btn_ledger">Dues</string>
     <string name="pay_credit">Credit</string>
+    <string name="pay_split">Split</string>
+    <string name="pay_split_long">Split: part Cash, part UPI</string>
+    <string name="split_title">Part Cash, part UPI</string>
+    <string name="split_total">Bill %1$s. How much in cash?</string>
+    <string name="split_cash_hint">Cash received (₹)</string>
+    <string name="split_upi_rest">Rest by UPI: %1$s</string>
+    <string name="split_upi_unknown">The rest is taken by UPI.</string>
+    <string name="split_err">Cash must be more than ₹0 and less than %1$s</string>
+    <string name="split_paid_line">Paid: %1$s</string>
     <string name="hint_customer_credit">Customer name (needed for credit)</string>
     <string name="err_credit_name">Credit needs the customer\'s name</string>
     <string name="err_credit_needs_name">This bill has no customer name, so it cannot go on credit.</string>
@@ -538,7 +547,7 @@
     <string name="order_type_title">Token %1$s is</string>
     <string name="order_type_changed">Token %1$s is now %2$s</string>
     <string name="counter_default_type">Counter bills start as</string>
-    <string name="counter_default_type_hint">The cashier can switch each order between Dine-in and Takeaway. Table bills are always dine-in, Swiggy and Zomato orders delivery.</string>
+    <string name="counter_default_type_hint">Dine-in unless the cashier taps Takeaway, so packing is only counted when chosen. Table bills are always dine-in, Swiggy and Zomato orders delivery. Any bill can be changed later in Sales.</string>
 
     <!-- Wastage -->
     <string name="section_wastage">WASTAGE</string>
@@ -598,6 +607,8 @@
     <string name="payout_line_gross">= Order value: %1$s</string>
     <string name="payout_line_commission">− Commission: %1$s</string>
     <string name="payout_line_fees">− Other fees: %1$s</string>
+    <string name="btn_export_wastage">Export wastage (CSV)</string>
+    <string name="wastage_export_none">No wastage recorded yet.</string>
     <string name="payout_line_gst">− GST on commission and fees: %1$s</string>
     <string name="payout_line_tds">− TDS: %1$s</string>
     <string name="payout_line_expected">Expected payout: %1$s</string>
@@ -679,4 +690,69 @@
     <string name="blank_keeps_menu">Blank keeps the menu price</string>
     <string name="blank_keeps">Blank keeps the %1$s price</string>
     <string name="platform_list_help">%1$s. Paste list fills the boxes from lines like “Veg Momos = Half 160 / Full 290”.</string>
+    <!-- Change platform -->
+    <string name="change_platform">Change platform (now %1$s)</string>
+    <string name="change_platform_title">Bill %1$s: move to</string>
+    <string name="platform_changed">Bill %1$s is now %2$s, total %3$s</string>
+    <string name="no_other_platform">No other platform or restaurant is set up.</string>
+
+    <!-- Zomato GST on top, Grow Maxx -->
+    <string name="ads_switch_on">Grow Maxx ads %1$s: ON (tap to turn off)</string>
+    <string name="ads_switch_off">Grow Maxx ads %1$s: OFF (tap to turn on)</string>
+    <string name="terms_fees_on_gst">Fees charged on price plus %1$s GST the customer pays</string>
+    <string name="terms_ads_on">Ads %1$s of order value + GST, from %2$s</string>
+    <string name="terms_ads_off">Ads %1$s: off</string>
+    <string name="payout_line_ads">− Ads (Grow Maxx): %1$s</string>
+    <string name="payout_without_ads">Without ads it would have been: %1$s</string>
+    <string name="payout_with_ads">With ads it would have been: %1$s</string>
+    <string name="terms_label_fees_on_gst">GST added on top for the customer, fees charged on it too (%) — Zomato 5</string>
+    <string name="terms_label_ads">Ads, % of order value (Grow Maxx)</string>
+    <string name="terms_label_ads_on">Ads running</string>
+    <string name="terms_label_ads_from">Ads from (YYYY-MM-DD)</string>
+    <string name="err_ads_from">A date like 2026-11-24</string>
+
+    <!-- Add-ons and freebies at the till -->
+    <string name="foc_rate">FREE (worth %1$s)</string>
+    <string name="foc_name">%1$s (FOC)</string>
+    <string name="cart_more_freebie">Freebie (FOC)…</string>
+    <string name="cart_more_make_free">Make an item free…</string>
+    <string name="offer_hint">🎁 Offer reached: %1$s — tap to add</string>
+    <string name="no_offers">No freebie offers here. Set them up in Menu → Offers &amp; freebies.</string>
+    <string name="offer_needs">%1$s (needs %2$s more)</string>
+    <string name="make_free_title">Which item is free?</string>
+    <string name="make_free_confirm">Why is %1$s free?</string>
+    <string name="make_free_ok">Make free</string>
+    <string name="no_addons">No add-ons yet. Put them in a menu category named Add-ons.</string>
+    <string name="addon_title">Add-on for %1$s</string>
+    <string name="addon_for">for %1$s</string>
+
+    <!-- Offers & freebies in Menu -->
+    <string name="offers_button">Offers &amp; freebies</string>
+    <string name="offers_title">Offers &amp; freebies</string>
+    <string name="offers_empty">No offers yet. Add one: a free item on bills above an amount.</string>
+    <string name="offer_add">Add offer</string>
+    <string name="offer_edit_title">Offer</string>
+    <string name="offer_label_name">Offer name (shown on the bill)</string>
+    <string name="offer_label_item">Free item</string>
+    <string name="offer_pick_item">Pick the free item</string>
+    <string name="offer_label_min">Minimum bill, ₹ (0 for any bill)</string>
+    <string name="offer_label_where">Runs on</string>
+    <string name="offer_where_all">Everywhere</string>
+    <string name="offer_where_counter">Counter only</string>
+    <string name="offer_label_active">Active</string>
+    <string name="offer_delete">Delete</string>
+    <string name="offer_row">%1$s — %2$s%3$s</string>
+    <string name="offer_row_min">, bills %1$s+</string>
+    <string name="offer_row_off">  (off)</string>
+    <string name="err_offer_item">Pick an item</string>
+    <!-- Special instructions, logo -->
+    <string name="btn_remark">+ Note</string>
+    <string name="btn_remark_on">Note: %1$s</string>
+    <string name="remark_title">Special instructions</string>
+    <string name="hint_remark">e.g. less spicy, no onion, pack separately</string>
+    <string name="btn_logo_change">Change logo…</string>
+    <string name="btn_logo_default">Use the built-in logo</string>
+    <string name="logo_saved">Logo saved. It prints at the top of every bill.</string>
+    <string name="logo_failed">Could not read that picture.</string>
+    <string name="logo_hint">A clear black-and-white logo prints best. Only the owner can change it.</string>
 </resources>

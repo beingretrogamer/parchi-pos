@@ -29,7 +29,7 @@ object OrderType {
 
     /** What a new counter bill starts as. */
     fun counterDefault(c: Context): String =
-        Prefs.p(c).getString(PREF, TAKEAWAY)?.takeIf { it == DINE_IN || it == TAKEAWAY } ?: TAKEAWAY
+        Prefs.p(c).getString(PREF, DINE_IN)?.takeIf { it == DINE_IN || it == TAKEAWAY } ?: DINE_IN
 
     fun setCounterDefault(c: Context, type: String) {
         if (type == DINE_IN || type == TAKEAWAY) Prefs.p(c).edit().putString(PREF, type).apply()

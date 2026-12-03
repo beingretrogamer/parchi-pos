@@ -119,4 +119,28 @@ object Wastage {
         RETURNED -> "Returned by customer"
         else -> "Other"
     }
+
+    /** Every entry this device holds, voided ones included, oldest first: what the export writes. */
+    fun all(c: Context): List<Entry> = Store.records(c, KIND).mapNotNull(::from).sortedBy { it.time }
+
+    /**
+     * The register as a spreadsheet, one row per entry. A dashboard tells it
+     * from a sales export by its columns (reason and unit, no bill_id), and
+     * removes repeats across files by [Entry.id].
+     */
+    fun toCsv(list: List<Entry>): String {
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val time = java.text.SimpleDateFormat("HH:mm", Locale.US)
+        val sb = StringBuilder("date,time,name,material,qty,unit,reason,note,status,void_reason,item_id,variant,phone,id\n")
+        for (e in list) {
+            // The day it was recorded for (yyyyMMdd), which may be an earlier day than when it was typed in.
+            val day = e.day.takeIf { it.length == 8 }?.let { "${it.take(4)}-${it.substring(4, 6)}-${it.takeLast(2)}" } ?: date.format(java.util.Date(e.time))
+            sb.append(listOf(
+                day, time.format(java.util.Date(e.time)), e.name, if (e.material) "yes" else "no",
+                e.qtyText.substringBefore(' '), e.unit, reasonName(e.reason), e.note,
+                if (e.voided) "VOID" else "OK", e.voidReason, e.itemId ?: "", e.variant ?: "", e.origin, e.id,
+            ).joinToString(",") { Sales.csvCell(it) }).append('\n')
+        }
+        return sb.toString()
+    }
 }

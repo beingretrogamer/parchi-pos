@@ -45,17 +45,34 @@ object Payouts {
          * GST-inclusive prices, percent (5); 0 when it charges the customer on top.
          */
         val platformGstPct: Double = 0.0,
+        /**
+         * GST the platform adds on top of your price for the customer, percent
+         * (Zomato: 5), when its commission, fees and ads are charged on that
+         * GST-inclusive "commissionable value". The GST itself goes to the
+         * government, so it never reaches you or costs you. 0: fees on your price.
+         */
+        val feesOnGstPct: Double = 0.0,
         /** How much of a discount on the order the restaurant pays, percent; the platform pays the rest. */
         val restaurantDiscountSharePct: Double = 100.0,
         /** Day the payout week starts: Calendar.MONDAY … SUNDAY. */
         val weekStart: Int = Calendar.MONDAY,
         /** The week's money arrives this many days after the week starts. */
         val payoutAfterDays: Int = 10,
+        /** Ads (Zomato Grow Maxx), percent of the same value as the commission, with GST on fees on top. */
+        val adsPct: Double = 0.0,
+        /** Whether the ads run: the switch on the payouts screen. */
+        val adsOn: Boolean = false,
+        /** The first day ads are charged, yyyyMMdd; orders before it never are. Blank: from the start. */
+        val adsFrom: String = "",
     ) {
+        /** Whether an order on [day] (yyyyMMdd) pays for ads. */
+        fun adsOnDay(day: String): Boolean = adsOn && adsPct > 0 && (adsFrom.isBlank() || day >= adsFrom)
+
         fun toJson(): JSONObject = JSONObject()
             .put("commissionPct", commissionPct).put("commissionOnPacking", commissionOnPacking)
             .put("feePct", feePct).put("feePerOrder", feePerOrder).put("gstOnFeesPct", gstOnFeesPct)
             .put("tdsPct", tdsPct).put("platformGstPct", platformGstPct).put("restaurantDiscountSharePct", restaurantDiscountSharePct)
+            .put("feesOnGstPct", feesOnGstPct).put("adsPct", adsPct).put("adsOn", adsOn).put("adsFrom", adsFrom)
             .put("weekStart", weekStart).put("payoutAfterDays", payoutAfterDays)
 
         companion object {
@@ -68,6 +85,8 @@ object Payouts {
                     tdsPct = d("tdsPct", 0.0), platformGstPct = d("platformGstPct", 0.0), restaurantDiscountSharePct = d("restaurantDiscountSharePct", 100.0),
                     weekStart =o.optInt("weekStart", Calendar.MONDAY).coerceIn(1, 7),
                     payoutAfterDays = o.optInt("payoutAfterDays", 10).coerceIn(0, 60),
+                    feesOnGstPct = d("feesOnGstPct", 0.0), adsPct = d("adsPct", 0.0), adsOn = o.optBoolean("adsOn", false),
+                    adsFrom = o.optString("adsFrom", "").filter { it.isDigit() }.take(8),
                 )
             }
         }
@@ -85,47 +104,67 @@ object Payouts {
         val tds: Double,
         /** Food GST (9(5)) taken back out of GST-inclusive prices. */
         val foodGst: Double = 0.0,
+        /** Ads (Grow Maxx), before their GST (which is in [gst]). */
+        val ads: Double = 0.0,
+        /** What the commission and fees were charged on: the order value, with GST when the platform charges on it. */
+        val commissionable: Double = 0.0,
     ) {
         /** What the customer's order is worth to the restaurant before the platform's cut. */
         val gross: Double get() = r2(food + packing - discount)
-        val deductions: Double get() = r2(commission + fees + gst + tds + foodGst)
+        val deductions: Double get() = r2(commission + fees + gst + tds + foodGst + ads)
         val payout: Double get() = r2(gross - deductions)
 
         operator fun plus(o: Breakdown) = Breakdown(
             r2(food + o.food), r2(packing + o.packing), r2(discount + o.discount),
             r2(commission + o.commission), r2(fees + o.fees), r2(gst + o.gst), r2(tds + o.tds), r2(foodGst + o.foodGst),
+            r2(ads + o.ads), r2(commissionable + o.commissionable),
         )
 
         companion object { val ZERO = Breakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) }
     }
 
     /** Expected payout for one platform order. Voided orders are worth nothing. */
-    fun forOrder(s: Sale, t: Terms): Breakdown =
-        if (s.voided) Breakdown.ZERO else compute(s.subtotal, s.packing, s.discount * t.restaurantDiscountSharePct / 100, 1, t)
+    fun forOrder(s: Sale, t: Terms, ads: Boolean = t.adsOnDay(s.day)): Breakdown =
+        if (s.voided) Breakdown.ZERO else compute(s.subtotal, s.packing, s.discount * t.restaurantDiscountSharePct / 100, 1, t,
+            adsGross0 = if (ads) s.subtotal + s.packing - s.discount * t.restaurantDiscountSharePct / 100 else 0.0)
 
-    /** The arithmetic, on totals: [orders] orders of [food0] + [packing0] - [discount0]. */
-    fun compute(food0: Double, packing0: Double, discount0: Double, orders: Int, t: Terms): Breakdown {
+    /**
+     * The arithmetic, on totals: [orders] orders of [food0] + [packing0] - [discount0].
+     * [adsGross0]: the part of that order value that pays for ads (orders since ads started).
+     */
+    fun compute(food0: Double, packing0: Double, discount0: Double, orders: Int, t: Terms, adsGross0: Double = 0.0): Breakdown {
         if (orders == 0) return Breakdown.ZERO
         // In whole paise, each figure rounded half up once, as the statements print them.
         val food = Protocol.paise(food0)
         val packing = Protocol.paise(packing0)
         val discount = Protocol.paise(discount0)
         val gross = food + packing - discount
-        val base = food - discount + if (t.commissionOnPacking) packing else 0
+        // Zomato charges on the value with the customer's GST in it ("commissionable value").
+        val withGst = 1 + t.feesOnGstPct / 100
+        fun onGst(p: Long): Long = Math.round(p * withGst)
+        val base = onGst(food - discount + if (t.commissionOnPacking) packing else 0)
+        val commissionable = onGst(gross)
         fun pct(of: Long, p: Double): Long = Math.round(of * p / 100)
         val commission = pct(base, t.commissionPct)
-        val fees = pct(gross, t.feePct) + Protocol.paise(t.feePerOrder) * orders
-        val gst = pct(commission + fees, t.gstOnFeesPct)
+        val fees = pct(commissionable, t.feePct) + Protocol.paise(t.feePerOrder) * orders
+        val ads = pct(onGst(Protocol.paise(adsGross0)), t.adsPct)
+        val gst = pct(commission + fees + ads, t.gstOnFeesPct)
         val tds = pct(gross, t.tdsPct)
         val foodGst = Math.round(gross * t.platformGstPct / (100 + t.platformGstPct))
         fun rs(p: Long) = Protocol.rupees(p)
-        return Breakdown(rs(food), rs(packing), rs(discount), rs(commission), rs(fees), rs(gst), rs(tds), rs(foodGst))
+        return Breakdown(rs(food), rs(packing), rs(discount), rs(commission), rs(fees), rs(gst), rs(tds), rs(foodGst), rs(ads), rs(commissionable))
     }
 
-    /** A week's (or any set's) expected payout, worked out on its totals as the platform's statement is. */
-    fun forOrders(sales: List<Sale>, t: Terms): Breakdown {
+    /**
+     * A week's (or any set's) expected payout, worked out on its totals as the platform's statement is.
+     * [ads]: null follows the terms (the switch and the start day); true or false forces it, to compare.
+     */
+    fun forOrders(sales: List<Sale>, t: Terms, ads: Boolean? = null): Breakdown {
         val live = sales.filterNot { it.voided }
-        return compute(live.sumOf { it.subtotal }, live.sumOf { it.packing }, live.sumOf { it.discount } * t.restaurantDiscountSharePct / 100, live.size, t)
+        val share = t.restaurantDiscountSharePct / 100
+        val paying = live.filter { s -> ads ?: t.adsOnDay(s.day) }.takeIf { ads != false }.orEmpty()
+        return compute(live.sumOf { it.subtotal }, live.sumOf { it.packing }, live.sumOf { it.discount } * share, live.size, t,
+            adsGross0 = paying.sumOf { it.subtotal + it.packing - it.discount * share })
     }
 
     /** Midnight of the first day of the payout week [time] falls in. */
@@ -298,18 +337,18 @@ object Payouts {
     /** One row per order, to set beside the platform's own statement. */
     fun csv(week: Week): String {
         val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        val sb = StringBuilder("date,platform_order_no,token,status,food,packing,discount_restaurant,commission,fees,gst_on_fees,tds,food_gst_9_5,expected_payout\n")
+        val sb = StringBuilder("date,platform_order_no,token,status,food,packing,discount_restaurant,commission,fees,gst_on_fees,tds,food_gst_9_5,ads,expected_payout\n")
         for (s in week.orders) {
             val b = forOrder(s, week.terms)
             sb.append(listOf(date.format(Date(s.time)), s.channelOrderId ?: "", s.label, if (s.voided) "VOID" else "OK",
-                m(b.food), m(b.packing), m(b.discount), m(b.commission), m(b.fees), m(b.gst), m(b.tds), m(b.foodGst), m(b.payout)).joinToString(",")).append('\n')
+                m(b.food), m(b.packing), m(b.discount), m(b.commission), m(b.fees), m(b.gst), m(b.tds), m(b.foodGst), m(b.ads), m(b.payout)).joinToString(",")).append('\n')
         }
         val e = week.expected
         // The week's figures on its totals (as the statement has them): they may differ from the column sums by paise.
-        sb.append(listOf("WEEK TOTAL", "", "", "", m(e.food), m(e.packing), m(e.discount), m(e.commission), m(e.fees), m(e.gst), m(e.tds), m(e.foodGst), m(e.payout)).joinToString(",")).append('\n')
+        sb.append(listOf("WEEK TOTAL", "", "", "", m(e.food), m(e.packing), m(e.discount), m(e.commission), m(e.fees), m(e.gst), m(e.tds), m(e.foodGst), m(e.ads), m(e.payout)).joinToString(",")).append('\n')
         week.received?.let {
-            if (it.adjustment != 0.0) sb.append("ADJUSTMENTS,,,,,,,,,,,,${m(it.adjustment)}\n")
-            sb.append("RECEIVED,${it.ref},,,,,,,,,,,${m(it.amount)}\nDIFFERENCE,,,,,,,,,,,,${m(week.difference ?: 0.0)}\n")
+            if (it.adjustment != 0.0) sb.append("ADJUSTMENTS,,,,,,,,,,,,,${m(it.adjustment)}\n")
+            sb.append("RECEIVED,${it.ref},,,,,,,,,,,,${m(it.amount)}\nDIFFERENCE,,,,,,,,,,,,,${m(week.difference ?: 0.0)}\n")
         }
         return sb.toString()
     }
